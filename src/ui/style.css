@@ -57,7 +57,7 @@ body {
   width: 100%;
   max-width: 760px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   padding: 20px 16px 8px;
 }
@@ -66,6 +66,12 @@ h1 {
   margin: 0;
   font-size: 1.5rem;
   letter-spacing: 0.02em;
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .timer {
@@ -83,17 +89,43 @@ main {
   gap: 12px;
 }
 
-/* ---- settings */
+/* ---- new puzzle dialog */
+
+.dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
 
 .settings {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: 10px 16px;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  gap: 16px;
+  padding: 20px;
+}
+
+.settings h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.dialog-actions button {
+  flex: 1;
 }
 
 .size {
@@ -176,7 +208,6 @@ button:disabled {
 }
 
 button.primary {
-  margin-left: auto;
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
@@ -374,12 +405,5 @@ footer a {
 @media (max-width: 520px) {
   .top {
     padding-top: 12px;
-  }
-  button.primary {
-    margin-left: 0;
-    width: 100%;
-  }
-  .settings {
-    justify-content: center;
   }
 }

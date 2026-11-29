@@ -13,11 +13,15 @@
   <body>
     <header class="top">
       <h1>Slitherlink</h1>
-      <span id="timer" class="timer" aria-label="Elapsed time">0:00</span>
+      <div class="top-right">
+        <span id="timer" class="timer" aria-label="Elapsed time">0:00</span>
+        <button id="new" class="primary" title="Start a new puzzle">New</button>
+      </div>
     </header>
 
-    <main>
+    <dialog id="new-dialog" class="dialog" aria-labelledby="new-title">
       <form id="settings" class="settings">
+        <h2 id="new-title">New puzzle</h2>
         <div class="size">
           <label>Width <input id="w" type="number" min="3" max="20" required /></label>
           <span aria-hidden="true">×</span>
@@ -28,9 +32,14 @@
           <label><input type="radio" name="d" value="medium" /><span>Medium</span></label>
           <label><input type="radio" name="d" value="hard" /><span>Hard</span></label>
         </div>
-        <button type="submit" class="primary">New puzzle</button>
+        <div class="dialog-actions">
+          <button type="button" id="new-cancel">Cancel</button>
+          <button type="submit" class="primary" autofocus>Start</button>
+        </div>
       </form>
+    </dialog>
 
+    <main>
       <div class="board-wrap">
         <div id="board"></div>
         <div id="loading" class="loading" hidden>
@@ -44,7 +53,6 @@
         <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
         <button id="check" title="Highlight mistakes">Check</button>
         <button id="clear" title="Clear the board">Clear</button>
-        <button id="reveal" title="Show the solution">Solution</button>
         <button id="share" title="Copy a link to this puzzle">Share</button>
       </div>
 
