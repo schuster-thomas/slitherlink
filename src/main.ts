@@ -25,6 +25,7 @@ const statusEl = $<HTMLParagraphElement>('status');
 const timerEl = $<HTMLSpanElement>('timer');
 const idEl = $<HTMLSpanElement>('puzzle-id');
 const hideImpossibleEl = $<HTMLInputElement>('hide-impossible');
+const themeBtn = $<HTMLButtonElement>('theme');
 const btn = {
   undo: $<HTMLButtonElement>('undo'),
   redo: $<HTMLButtonElement>('redo'),
@@ -263,6 +264,44 @@ hideImpossibleEl.addEventListener('change', () => {
     /* not persisted */
   }
 });
+
+// ------------------------------------------------------------ light / dark
+
+const THEME_KEY = 'slitherlink:theme';
+const THEME_BG = { light: '#f7f5f0', dark: '#15171a' };
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+function currentTheme(): 'light' | 'dark' {
+  const t = document.documentElement.dataset.theme;
+  if (t === 'light' || t === 'dark') return t;
+  return systemDark.matches ? 'dark' : 'light';
+}
+
+function showTheme(): void {
+  const theme = currentTheme();
+  // The button shows the mode it switches to.
+  themeBtn.querySelector<SVGElement>('.icon-sun')!.style.display = theme === 'dark' ? '' : 'none';
+  themeBtn.querySelector<SVGElement>('.icon-moon')!.style.display = theme === 'light' ? '' : 'none';
+  const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  themeBtn.title = label;
+  themeBtn.setAttribute('aria-label', label);
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.content = THEME_BG[theme];
+  }
+}
+
+themeBtn.onclick = () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {
+    /* not persisted */
+  }
+  showTheme();
+};
+systemDark.addEventListener('change', showTheme);
+showTheme();
 
 document.addEventListener('keydown', (ev) => {
   if (!(ev.ctrlKey || ev.metaKey) || !game) return;
