@@ -40,28 +40,30 @@
     </dialog>
 
     <main>
-      <div class="board-wrap">
-        <div id="board"></div>
-        <div id="loading" class="loading" hidden>
-          <span>Generating puzzle…</span>
-          <progress id="progress" max="1" value="0"></progress>
+      <section class="play">
+        <div class="board-wrap">
+          <div id="board"></div>
+          <div id="loading" class="loading" hidden>
+            <span>Generating puzzle…</span>
+            <progress id="progress" max="1" value="0"></progress>
+          </div>
         </div>
-      </div>
 
-      <div class="toolbar">
-        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
-        <button id="check" title="Highlight mistakes">Check</button>
-        <button id="clear" title="Clear the board">Clear</button>
-        <button id="share" title="Copy a link to this puzzle">Share</button>
-      </div>
+        <div class="toolbar">
+          <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+          <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+          <button id="check" title="Highlight mistakes">Check</button>
+          <button id="clear" title="Clear the board">Clear</button>
+          <button id="share" title="Copy a link to this puzzle">Share</button>
+        </div>
 
-      <label class="option" title="Hide grid lines that can no longer be part of the loop">
-        <input id="hide-impossible" type="checkbox" checked />
-        Hide impossible lines
-      </label>
+        <label class="option" title="Hide grid lines that can no longer be part of the loop">
+          <input id="hide-impossible" type="checkbox" checked />
+          Hide impossible lines
+        </label>
 
-      <p id="status" class="status" role="status" aria-live="polite"></p>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </section>
 
       <details class="help">
         <summary>How to play</summary>
