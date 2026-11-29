@@ -213,6 +213,10 @@ button.primary:hover {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  /* No grey/blue flash over the whole board on every tap (mobile). */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  outline: none;
   cursor: pointer;
 }
 
