@@ -4,7 +4,7 @@ import type { Game } from './game';
 const CELL = 40;
 const PAD = 16;
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Max distance (in cells) from an edge for a pointer to hit it. */
+/** Max distance (in edge lengths) from an edge for a pointer to hit it. */
 const HIT = 0.32;
 
 function el<K extends keyof SVGElementTagNameMap>(
@@ -31,15 +31,18 @@ export class Board {
   private hideImpossible = true;
   /** Edges currently hidden by the help; they ignore input. */
   private hidden: Uint8Array | null = null;
+  /** Pointer hit radius in board units. */
+  private readonly hitRadius: number;
   private paintState: number | null = null;
   private lastEdge = -1;
 
   constructor(container: HTMLElement, game: Game, hideImpossible = true) {
     this.game = game;
     this.hideImpossible = hideImpossible;
-    const { w, h } = game.grid;
-    const width = w * CELL + PAD * 2;
-    const height = h * CELL + PAD * 2;
+    const grid = game.grid;
+    const { w, h } = grid;
+    const width = grid.width * CELL + PAD * 2;
+    const height = grid.height * CELL + PAD * 2;
     container.replaceChildren();
     this.svg = el('svg', {
       viewBox: `0 0 ${width} ${height}`,
@@ -48,18 +51,19 @@ export class Board {
       'aria-label': `Slitherlink puzzle, ${w} by ${h}`,
     });
     container.appendChild(this.svg);
-    this.svg.style.setProperty('--cells', String(Math.max(w, h)));
+    this.svg.style.setProperty('--cells', String(Math.max(grid.width, grid.height)));
 
     const gClues = el('g', { class: 'clues' }, this.svg);
     const gEdges = el('g', { class: 'edges' }, this.svg);
     const gCross = el('g', { class: 'crosses' }, this.svg);
     const gDots = el('g', { class: 'dots' }, this.svg);
 
-    const grid = game.grid;
+    let edgeSum = 0;
     for (let e = 0; e < grid.numEdges; e++) {
       const [x1, y1] = this.vertexXY(grid.edgeVerts[e * 2]);
       const [x2, y2] = this.vertexXY(grid.edgeVerts[e * 2 + 1]);
       this.edgeEls.push(el('line', { x1, y1, x2, y2, class: 'edge' }, gEdges));
+      edgeSum += Math.hypot(x2 - x1, y2 - y1);
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
       const s = 5;
@@ -68,6 +72,10 @@ export class Board {
       el('line', { x1: mx - s, y1: my + s, x2: mx + s, y2: my - s }, g);
       this.crossEls.push(g);
     }
+    this.hitRadius = (HIT * edgeSum) / Math.max(1, grid.numEdges);
+
+    // Clue size: fits the smallest cell (22px in a square cell).
+    const fontSize = Math.min(22, 1.1 * minInradius(grid) * CELL);
 
     for (let cell = 0; cell < grid.numCells; cell++) {
       const k = game.puzzle.clues[cell];
@@ -75,11 +83,14 @@ export class Board {
         this.clueEls.push(null);
         continue;
       }
-      const r = Math.floor(cell / w);
-      const c = cell % w;
       const t = el(
         'text',
-        { x: PAD + (c + 0.5) * CELL, y: PAD + (r + 0.5) * CELL, class: 'clue' },
+        {
+          x: PAD + grid.cx[cell] * CELL,
+          y: PAD + grid.cy[cell] * CELL,
+          class: 'clue',
+          style: `font-size: ${fontSize.toFixed(1)}px`,
+        },
         gClues,
       );
       t.textContent = String(k);
@@ -102,8 +113,8 @@ export class Board {
   }
 
   private vertexXY(v: number): [number, number] {
-    const w1 = this.game.grid.w + 1;
-    return [PAD + (v % w1) * CELL, PAD + Math.floor(v / w1) * CELL];
+    const grid = this.game.grid;
+    return [PAD + grid.vx[v] * CELL, PAD + grid.vy[v] * CELL];
   }
 
   /** Hide edges that can no longer be part of the loop (the "help"). */
@@ -141,33 +152,23 @@ export class Board {
 
   // ---- input
 
+  /** The visible edge nearest to the pointer, or -1 if none is close enough. */
   private edgeAt(ev: PointerEvent): number {
     const ctm = this.svg.getScreenCTM();
     if (!ctm) return -1;
     const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
-    const fx = (p.x - PAD) / CELL;
-    const fy = (p.y - PAD) / CELL;
     const grid = this.game.grid;
-    const { w, h } = grid;
-
     let best = -1;
-    let bestDist = HIT;
-    // Horizontal edge candidate.
-    const hr = Math.round(fy);
-    const hc = Math.floor(fx);
-    if (hr >= 0 && hr <= h && hc >= 0 && hc < w && !this.hidden?.[grid.hEdge(hr, hc)]) {
-      const d = Math.abs(fy - hr);
+    let bestDist = this.hitRadius;
+    for (let e = 0; e < grid.numEdges; e++) {
+      if (this.hidden?.[e]) continue;
+      const [x1, y1] = this.vertexXY(grid.edgeVerts[e * 2]);
+      const [x2, y2] = this.vertexXY(grid.edgeVerts[e * 2 + 1]);
+      const d = segmentDistance(p.x, p.y, x1, y1, x2, y2);
       if (d < bestDist) {
         bestDist = d;
-        best = grid.hEdge(hr, hc);
+        best = e;
       }
-    }
-    // Vertical edge candidate.
-    const vc = Math.round(fx);
-    const vr = Math.floor(fy);
-    if (vc >= 0 && vc <= w && vr >= 0 && vr < h && !this.hidden?.[grid.vEdge(vr, vc)]) {
-      const d = Math.abs(fx - vc);
-      if (d < bestDist) best = grid.vEdge(vr, vc);
     }
     return best;
   }
@@ -203,4 +204,25 @@ export class Board {
     this.lastEdge = -1;
     this.game.endStroke();
   };
+}
+
+function segmentDistance(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+/** Smallest distance from a cell centre to its sides (in grid units). */
+function minInradius(grid: Game['grid']): number {
+  let min = Infinity;
+  for (let c = 0; c < grid.numCells; c++) {
+    for (const e of grid.cellEdges(c)) {
+      const a = grid.edgeVerts[e * 2];
+      const b = grid.edgeVerts[e * 2 + 1];
+      const d = segmentDistance(grid.cx[c], grid.cy[c], grid.vx[a], grid.vy[a], grid.vx[b], grid.vy[b]);
+      min = Math.min(min, d);
+    }
+  }
+  return min;
 }

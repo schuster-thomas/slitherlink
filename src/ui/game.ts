@@ -24,7 +24,7 @@ export class Game {
 
   constructor(puzzle: Puzzle, saved?: string) {
     this.puzzle = puzzle;
-    this.grid = new Grid(puzzle.w, puzzle.h);
+    this.grid = new Grid(puzzle.w, puzzle.h, puzzle.sides ?? 4);
     this.edges = new Uint8Array(this.grid.numEdges);
     if (saved && saved.length === this.edges.length) {
       for (let e = 0; e < saved.length; e++) this.edges[e] = Number(saved[e]) || 0;
@@ -135,32 +135,23 @@ export class Game {
     const { grid, edges } = this;
     const clues = this.puzzle.clues;
     const out = new Uint8Array(edges.length);
-    const open = (e: number) => e >= 0 && edges[e] === UNKNOWN && !out[e];
+    const open = (e: number) => edges[e] === UNKNOWN && !out[e];
 
     // Satisfied clues.
     const cellLines = new Int32Array(grid.numCells);
     for (let cell = 0; cell < grid.numCells; cell++) {
-      for (let i = 0; i < 4; i++) if (edges[grid.cellEdges[cell * 4 + i]] === LINE) cellLines[cell]++;
+      for (const e of grid.cellEdges(cell)) if (edges[e] === LINE) cellLines[cell]++;
       if (clues[cell] >= 0 && cellLines[cell] >= clues[cell]) {
-        for (let i = 0; i < 4; i++) {
-          const e = grid.cellEdges[cell * 4 + i];
-          if (edges[e] === UNKNOWN) out[e] = 1;
-        }
+        for (const e of grid.cellEdges(cell)) if (edges[e] === UNKNOWN) out[e] = 1;
       }
     }
 
     // Full vertices.
     const vertLines = new Int32Array(grid.numVertices);
     for (let v = 0; v < grid.numVertices; v++) {
-      for (let i = 0; i < 4; i++) {
-        const e = grid.vertEdges[v * 4 + i];
-        if (e >= 0 && edges[e] === LINE) vertLines[v]++;
-      }
+      for (const e of grid.vertEdges(v)) if (edges[e] === LINE) vertLines[v]++;
       if (vertLines[v] >= 2) {
-        for (let i = 0; i < 4; i++) {
-          const e = grid.vertEdges[v * 4 + i];
-          if (e >= 0 && edges[e] === UNKNOWN) out[e] = 1;
-        }
+        for (const e of grid.vertEdges(v)) if (edges[e] === UNKNOWN) out[e] = 1;
       }
     }
 
@@ -215,8 +206,7 @@ export class Game {
       if (vertLines[v] !== 0) continue;
       let count = 0;
       let last = -1;
-      for (let i = 0; i < 4; i++) {
-        const e = grid.vertEdges[v * 4 + i];
+      for (const e of grid.vertEdges(v)) {
         if (open(e)) {
           count++;
           last = e;
@@ -234,12 +224,13 @@ export class Game {
     const k = this.puzzle.clues[cell];
     let lines = 0;
     let crosses = 0;
-    for (let i = 0; i < 4; i++) {
-      const s = this.edges[this.grid.cellEdges[cell * 4 + i]];
+    const sides = this.grid.cellEdges(cell);
+    for (const e of sides) {
+      const s = this.edges[e];
       if (s === LINE) lines++;
       else if (s === CROSS) crosses++;
     }
-    if (lines > k || 4 - crosses < k) return 'error';
+    if (lines > k || sides.length - crosses < k) return 'error';
     return lines === k ? 'done' : 'open';
   }
 }

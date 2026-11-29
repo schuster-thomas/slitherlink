@@ -39,6 +39,20 @@
           <span aria-hidden="true">×</span>
           <label>Height <input id="h" type="number" min="3" max="20" required /></label>
         </div>
+        <div class="segmented shapes" role="radiogroup" aria-label="Cell shape">
+          <label title="Triangles">
+            <input type="radio" name="g" value="3" />
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 18 17H2z" /></svg>Triangle</span>
+          </label>
+          <label title="Squares">
+            <input type="radio" name="g" value="4" />
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v14H3z" /></svg>Square</span>
+          </label>
+          <label title="Pentagons">
+            <input type="radio" name="g" value="5" />
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18 8.3 15 17.5H5L2 8.3z" /></svg>Pentagon</span>
+          </label>
+        </div>
         <div class="segmented" role="radiogroup" aria-label="Difficulty">
           <label><input type="radio" name="d" value="easy" /><span>Easy</span></label>
           <label><input type="radio" name="d" value="medium" /><span>Medium</span></label>
@@ -81,7 +95,8 @@
         <summary>How to play</summary>
         <p>
           Draw a single closed loop along the dotted grid lines. The loop must not cross or touch
-          itself. A number tells how many of the four sides of its cell are part of the loop.
+          itself. A number tells how many sides of its cell are part of the loop. Under
+          <b>New</b> you can choose triangles, squares or pentagons as cells.
         </p>
         <ul>
           <li><b>Click / tap</b> an edge: line → ✕ → empty.</li>

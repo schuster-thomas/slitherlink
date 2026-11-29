@@ -1,6 +1,6 @@
 # Slitherlink
 
-Slitherlink puzzles generated on the fly in the browser: pick a size (3×3 to 20×20) and a difficulty, and a new puzzle with a unique solution is created in a Web Worker.
+Slitherlink puzzles generated on the fly in the browser: pick a cell shape (triangles, squares or Cairo pentagons), a size (3×3 to 20×20) and a difficulty, and a new puzzle with a unique solution is created in a Web Worker.
 
 **Play:** https://schuster-thomas.github.io/slitherlink/
 
@@ -10,7 +10,7 @@ The page is an installable web app. After the first visit everything is cached b
 
 ## How it works
 
-1. **Loop:** a random region of cells is grown so that it stays connected, has no holes and never touches itself diagonally. Its border is a single closed loop.
+1. **Loop:** a random region of cells is grown so that it stays connected, has no holes and never touches itself only at a corner. Its border is a single closed loop.
 2. **Clues:** every cell gets the number of its sides on the loop.
 3. **Reduction:** clues are removed one by one as long as the puzzle stays solvable by the logic of the chosen difficulty. Logic deductions are sound, so a fully solved puzzle is guaranteed to be unique.
 
@@ -20,7 +20,7 @@ The page is an installable web app. After the first visit everything is cached b
 | Medium | Longer trials (≤ 16 steps) + facts that follow from both cases of an edge |
 | Hard | Trials of any length |
 
-A puzzle is identified by its size, difficulty and seed, so `?w=10&h=10&d=medium&s=abc123` always produces the same puzzle.
+A puzzle is identified by its size, difficulty, seed and cell shape, so `?w=10&h=10&d=medium&s=abc123` always produces the same puzzle. `g=3` (triangles) or `g=5` (pentagons) selects another shape; squares are the default.
 
 ## Development
 
@@ -35,7 +35,7 @@ Pushing to `main` builds and deploys to GitHub Pages via `.github/workflows/depl
 
 ## Structure
 
-- `src/core/grid.ts` – square grid topology (cells, edges, vertices)
+- `src/core/grid.ts` – grid topology (cells, edges, vertices) for triangles, squares and Cairo pentagons
 - `src/core/solver.ts` – propagation solver with undo trail, trial logic and solution counting
 - `src/core/generator.ts` – loop generator, clue reduction, difficulty grading
 - `src/worker.ts` – runs the generator off the main thread
