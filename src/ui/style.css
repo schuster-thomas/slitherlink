@@ -4,7 +4,8 @@
   --text: #1f2328;
   --muted: #6b7280;
   --border: #d8d4cb;
-  --dot: #1f2328;
+  --dot: #5b8fd6;
+  --grid: #7ea6dc;
   --line: #1d4ed8;
   --line-solved: #15803d;
   --cross: #9ca3af;
@@ -25,7 +26,8 @@
     --text: #e8e6e3;
     --muted: #9aa0a6;
     --border: #353a40;
-    --dot: #d6d3ce;
+    --dot: #a6c8f5;
+    --grid: #8db6ec;
     --line: #60a5fa;
     --line-solved: #4ade80;
     --cross: #6b7280;
@@ -219,13 +221,22 @@ button.primary:hover {
 }
 
 .edge {
-  stroke: transparent;
-  stroke-width: 6;
-  stroke-linecap: round;
+  stroke: var(--grid);
+  stroke-width: 1.6;
+  stroke-dasharray: 1.6 3.4;
+  stroke-dashoffset: -2;
+  transition: opacity 0.15s;
+}
+
+.edge.off {
+  opacity: 0;
 }
 
 .edge.on {
   stroke: var(--line);
+  stroke-width: 6;
+  stroke-dasharray: none;
+  stroke-linecap: round;
 }
 
 .solved .edge.on {
@@ -245,6 +256,7 @@ button.primary:hover {
 
 .edge.wrong {
   stroke: var(--error);
+  opacity: 1;
 }
 
 .cross.wrong line {
@@ -290,6 +302,24 @@ progress {
 }
 
 /* ---- toolbar & status */
+
+.option {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.option input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
 
 .toolbar {
   display: flex;

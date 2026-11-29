@@ -28,11 +28,15 @@ export class Board {
   private readonly edgeEls: SVGLineElement[] = [];
   private readonly crossEls: SVGGElement[] = [];
   private readonly clueEls: (SVGTextElement | null)[] = [];
+  private hideImpossible = true;
+  /** Edges currently hidden by the help; they ignore input. */
+  private hidden: Uint8Array | null = null;
   private paintState: number | null = null;
   private lastEdge = -1;
 
-  constructor(container: HTMLElement, game: Game) {
+  constructor(container: HTMLElement, game: Game, hideImpossible = true) {
     this.game = game;
+    this.hideImpossible = hideImpossible;
     const { w, h } = game.grid;
     const width = w * CELL + PAD * 2;
     const height = h * CELL + PAD * 2;
@@ -84,7 +88,7 @@ export class Board {
 
     for (let v = 0; v < grid.numVertices; v++) {
       const [x, y] = this.vertexXY(v);
-      el('circle', { cx: x, cy: y, r: 2.6, class: 'dot' }, gDots);
+      el('circle', { cx: x, cy: y, r: 3.2, class: 'dot' }, gDots);
     }
 
     this.svg.addEventListener('pointerdown', this.onDown);
@@ -102,11 +106,21 @@ export class Board {
     return [PAD + (v % w1) * CELL, PAD + Math.floor(v / w1) * CELL];
   }
 
+  /** Hide edges that can no longer be part of the loop (the "help"). */
+  setHideImpossible(on: boolean): void {
+    this.hideImpossible = on;
+    this.render();
+  }
+
   render(): void {
     const game = this.game;
+    const impossible = this.hideImpossible ? game.impossibleEdges() : null;
+    this.hidden = impossible;
     for (let e = 0; e < this.edgeEls.length; e++) {
       const s = game.edges[e];
-      this.edgeEls[e].setAttribute('class', s === LINE ? 'edge on' : 'edge');
+      const cls =
+        s === LINE ? 'edge on' : s === CROSS || impossible?.[e] ? 'edge off' : 'edge';
+      this.edgeEls[e].setAttribute('class', cls);
       this.crossEls[e].setAttribute('class', s === CROSS ? 'cross on' : 'cross');
     }
     for (let cell = 0; cell < this.clueEls.length; cell++) {
@@ -141,7 +155,7 @@ export class Board {
     // Horizontal edge candidate.
     const hr = Math.round(fy);
     const hc = Math.floor(fx);
-    if (hr >= 0 && hr <= h && hc >= 0 && hc < w) {
+    if (hr >= 0 && hr <= h && hc >= 0 && hc < w && !this.hidden?.[grid.hEdge(hr, hc)]) {
       const d = Math.abs(fy - hr);
       if (d < bestDist) {
         bestDist = d;
@@ -151,7 +165,7 @@ export class Board {
     // Vertical edge candidate.
     const vc = Math.round(fx);
     const vr = Math.floor(fy);
-    if (vc >= 0 && vc <= w && vr >= 0 && vr < h) {
+    if (vc >= 0 && vc <= w && vr >= 0 && vr < h && !this.hidden?.[grid.vEdge(vr, vc)]) {
       const d = Math.abs(fx - vc);
       if (d < bestDist) best = grid.vEdge(vr, vc);
     }
