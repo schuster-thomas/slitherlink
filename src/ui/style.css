@@ -19,8 +19,9 @@
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
+/* Dark theme: follows the system unless the player picked one (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #15171a;
     --surface: #1e2125;
     --text: #e8e6e3;
@@ -36,7 +37,31 @@
     --error: #f87171;
     --accent: #3b82f6;
     --hover: rgba(96, 165, 250, 0.12);
+    color-scheme: dark;
   }
+}
+
+:root[data-theme='dark'] {
+  --bg: #15171a;
+  --surface: #1e2125;
+  --text: #e8e6e3;
+  --muted: #9aa0a6;
+  --border: #353a40;
+  --dot: #a6c8f5;
+  --grid: #8db6ec;
+  --line: #60a5fa;
+  --line-solved: #4ade80;
+  --cross: #6b7280;
+  --clue: #e8e6e3;
+  --clue-done: #5f6368;
+  --error: #f87171;
+  --accent: #3b82f6;
+  --hover: rgba(96, 165, 250, 0.12);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 * {
@@ -208,8 +233,11 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
-  background: var(--hover);
+/* Only on devices with a real hover, so taps on phones leave no grey state behind. */
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 
 button:disabled {
@@ -221,6 +249,29 @@ button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 50%;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 button.primary:hover {
