@@ -280,3 +280,10 @@ window.addEventListener('pagehide', persist);
 const fromUrl = paramsFromUrl();
 fillForm(fromUrl ?? loadSettings());
 requestPuzzle(fromUrl ?? { ...loadSettings(), seed: newSeed() });
+
+// Offline support (see src/sw.js); only in the built app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
+    /* offline mode unavailable */
+  });
+}

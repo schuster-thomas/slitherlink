@@ -4,6 +4,10 @@ Slitherlink puzzles generated on the fly in the browser: pick a size (3×3 to 20
 
 **Play:** https://schuster-thomas.github.io/slitherlink/
 
+## Offline / install
+
+The page is an installable web app. After the first visit everything is cached by a service worker, so it works without internet, including generating new puzzles. On a phone use **"Add to Home screen"** / **"Install app"** in the browser menu to get an app icon. A new version is picked up the next time the app is opened online (reload once to use it).
+
 ## How it works
 
 1. **Loop:** a random region of cells is grown so that it stays connected, has no holes and never touches itself diagonally. Its border is a single closed loop.
@@ -36,3 +40,5 @@ Pushing to `main` builds and deploys to GitHub Pages via `.github/workflows/depl
 - `src/core/generator.ts` – loop generator, clue reduction, difficulty grading
 - `src/worker.ts` – runs the generator off the main thread
 - `src/ui/` – game state, SVG board, styles
+- `src/sw.js` – service worker for offline use; `vite.config.ts` writes it to `dist/sw.js` with the list of built files
+- `public/` – web app manifest and icons
