@@ -161,6 +161,9 @@ function startGame(puzzle: Puzzle): void {
   board = new Board(boardEl, game, hideImpossibleEl.checked);
   let saveTimer = 0;
   game.onChange(() => {
+    // Messages like "No mistakes so far." only refer to the board they were shown for.
+    statusEl.textContent = '';
+    statusEl.className = 'status';
     updateUi();
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(persist, 300);
