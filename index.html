@@ -48,6 +48,11 @@
         <button id="share" title="Copy a link to this puzzle">Share</button>
       </div>
 
+      <label class="option" title="Hide grid lines that can no longer be part of the loop">
+        <input id="hide-impossible" type="checkbox" checked />
+        Hide impossible lines
+      </label>
+
       <p id="status" class="status" role="status" aria-live="polite"></p>
 
       <details class="help">
@@ -61,6 +66,11 @@
           <li><b>Right-click</b> (or Shift+click): toggle ✕.</li>
           <li><b>Drag</b> to paint several edges at once.</li>
           <li><b>Ctrl+Z / Ctrl+Y</b>: undo / redo.</li>
+          <li>
+            <b>Hide impossible lines</b>: dotted lines disappear once they can no longer be part
+            of the loop (clue already full, point already has two lines, dead end, or a loop that
+            would close too early). Based only on your own marks.
+          </li>
         </ul>
       </details>
     </main>

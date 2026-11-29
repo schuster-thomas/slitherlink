@@ -23,6 +23,7 @@ const progressEl = $<HTMLProgressElement>('progress');
 const statusEl = $<HTMLParagraphElement>('status');
 const timerEl = $<HTMLSpanElement>('timer');
 const idEl = $<HTMLSpanElement>('puzzle-id');
+const hideImpossibleEl = $<HTMLInputElement>('hide-impossible');
 const btn = {
   undo: $<HTMLButtonElement>('undo'),
   redo: $<HTMLButtonElement>('redo'),
@@ -34,6 +35,7 @@ const btn = {
 
 const SETTINGS_KEY = 'slitherlink:settings';
 const SAVE_PREFIX = 'slitherlink:save:';
+const HIDE_KEY = 'slitherlink:hideImpossible';
 
 let game: Game | null = null;
 let board: Board | null = null;
@@ -158,7 +160,7 @@ function startGame(puzzle: Puzzle): void {
 
   game = new Game(puzzle, saved.edges);
   game.revealed = saved.revealed ?? false;
-  board = new Board(boardEl, game);
+  board = new Board(boardEl, game, hideImpossibleEl.checked);
   let saveTimer = 0;
   game.onChange(() => {
     updateUi();
@@ -241,6 +243,20 @@ btn.share.onclick = async () => {
     prompt('Copy this link:', location.href);
   }
 };
+
+try {
+  hideImpossibleEl.checked = localStorage.getItem(HIDE_KEY) !== '0';
+} catch {
+  /* default: on */
+}
+hideImpossibleEl.addEventListener('change', () => {
+  board?.setHideImpossible(hideImpossibleEl.checked);
+  try {
+    localStorage.setItem(HIDE_KEY, hideImpossibleEl.checked ? '1' : '0');
+  } catch {
+    /* not persisted */
+  }
+});
 
 document.addEventListener('keydown', (ev) => {
   if (!(ev.ctrlKey || ev.metaKey) || !game) return;
