@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Grid } from './grid';
+import { Grid, type Sides } from './grid';
 import { createRng } from './rng';
 import { CROSS, LINE, Solver, UNKNOWN } from './solver';
 import {
@@ -31,9 +31,8 @@ function isSingleLoop(grid: Grid, sol: ArrayLike<number>): boolean {
   let walked = 1;
   while (v !== grid.edgeVerts[start * 2]) {
     let next = -1;
-    for (let i = 0; i < 4; i++) {
-      const e = grid.vertEdges[v * 4 + i];
-      if (e >= 0 && e !== prevEdge && sol[e]) next = e;
+    for (const e of grid.vertEdges(v)) {
+      if (e !== prevEdge && sol[e]) next = e;
     }
     v = grid.otherVertex(next, v);
     prevEdge = next;
@@ -42,22 +41,60 @@ function isSingleLoop(grid: Grid, sol: ArrayLike<number>): boolean {
   return walked === lines;
 }
 
+/** Every cell edge knows the cell, every edge is listed at both its vertices. */
+function checkTopology(g: Grid): void {
+  for (let c = 0; c < g.numCells; c++) {
+    for (const e of g.cellEdges(c)) {
+      expect([g.edgeCells[e * 2], g.edgeCells[e * 2 + 1]]).toContain(c);
+    }
+  }
+  for (let e = 0; e < g.numEdges; e++) {
+    expect(Math.max(g.edgeCells[e * 2], g.edgeCells[e * 2 + 1])).toBeGreaterThanOrEqual(0);
+    for (const v of [g.edgeVerts[e * 2], g.edgeVerts[e * 2 + 1]]) {
+      expect(Array.from(g.vertEdges(v))).toContain(e);
+    }
+  }
+}
+
 describe('Grid', () => {
   it('has consistent counts and adjacency', () => {
     const g = new Grid(3, 2);
     expect(g.numEdges).toBe(3 * 3 + 2 * 4);
     expect(g.numVertices).toBe(12);
-    for (let c = 0; c < g.numCells; c++) {
-      for (let i = 0; i < 4; i++) {
-        const e = g.cellEdges[c * 4 + i];
-        expect([g.edgeCells[e * 2], g.edgeCells[e * 2 + 1]]).toContain(c);
-      }
-    }
-    for (let e = 0; e < g.numEdges; e++) {
-      for (const v of [g.edgeVerts[e * 2], g.edgeVerts[e * 2 + 1]]) {
-        expect(Array.from(g.vertEdges.slice(v * 4, v * 4 + 4))).toContain(e);
-      }
-    }
+    checkTopology(g);
+  });
+
+  it('keeps the square edge numbering (saved games depend on it)', () => {
+    const g = new Grid(3, 2);
+    expect(Array.from(g.cellEdges(4))).toEqual([g.hEdge(1, 1), g.vEdge(1, 2), g.hEdge(2, 1), g.vEdge(1, 1)]);
+    expect(Array.from(g.vertEdges(g.vertex(1, 1)))).toEqual([
+      g.vEdge(0, 1),
+      g.hEdge(1, 1),
+      g.vEdge(1, 1),
+      g.hEdge(1, 0),
+    ]);
+  });
+
+  it('builds triangle grids', () => {
+    const g = new Grid(5, 3, 3);
+    expect(g.numCells).toBe(15);
+    for (let c = 0; c < g.numCells; c++) expect(g.cellSize(c)).toBe(3);
+    checkTopology(g);
+    // Inner vertices of a triangle grid have six edges.
+    expect(Math.max(...Array.from({ length: g.numVertices }, (_, v) => g.vertEdges(v).length))).toBe(6);
+  });
+
+  it('builds Cairo pentagon grids with equal sides', () => {
+    const g = new Grid(10, 10, 5);
+    for (let c = 0; c < g.numCells; c++) expect(g.cellSize(c)).toBe(5);
+    checkTopology(g);
+    const lengths = Array.from({ length: g.numEdges }, (_, e) => {
+      const a = g.edgeVerts[e * 2];
+      const b = g.edgeVerts[e * 2 + 1];
+      return Math.hypot(g.vx[a] - g.vx[b], g.vy[a] - g.vy[b]);
+    });
+    expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(1e-9);
+    for (let v = 0; v < g.numVertices; v++) expect([2, 3, 4]).toContain(g.vertEdges(v).length);
   });
 });
 
@@ -126,19 +163,34 @@ describe('Loop generator', () => {
       expect(clues.every((k) => k >= 0 && k <= 4)).toBe(true);
     }
   });
+
+  for (const sides of [3, 5] as const) {
+    it(`produces single loops on ${sides}-sided grids`, () => {
+      for (let i = 0; i < 30; i++) {
+        const rng = createRng(`loop${sides}-${i}`);
+        const g = new Grid(4 + (i % 9), 4 + ((i * 5) % 9), sides);
+        const inside = generateLoop(g, rng);
+        expect(isSingleLoop(g, solutionFromRegion(g, inside))).toBe(true);
+      }
+    });
+  }
 });
 
 describe('Puzzle generator', () => {
-  const cases: [number, number, Difficulty][] = [
-    [5, 5, 'easy'],
-    [7, 7, 'medium'],
-    [7, 7, 'hard'],
-    [10, 6, 'easy'],
+  const cases: [number, number, Difficulty, Sides][] = [
+    [5, 5, 'easy', 4],
+    [7, 7, 'medium', 4],
+    [7, 7, 'hard', 4],
+    [10, 6, 'easy', 4],
+    [8, 6, 'easy', 3],
+    [8, 8, 'hard', 3],
+    [7, 7, 'easy', 5],
+    [8, 8, 'hard', 5],
   ];
-  for (const [w, h, d] of cases) {
-    it(`generates a unique ${w}x${h} ${d} puzzle`, () => {
-      const p = generatePuzzle({ w, h, difficulty: d, seed: 'test' });
-      const g = new Grid(w, h);
+  for (const [w, h, d, sides] of cases) {
+    it(`generates a unique ${w}x${h} ${d} puzzle with ${sides}-sided cells`, () => {
+      const p = generatePuzzle({ w, h, difficulty: d, seed: 'test', sides });
+      const g = new Grid(w, h, sides);
       expect(isSingleLoop(g, p.solution)).toBe(true);
       const { count, firstSolution } = new Solver(g, p.clues).countSolutions(2);
       expect(count).toBe(1);
@@ -147,7 +199,7 @@ describe('Puzzle generator', () => {
       for (let c = 0; c < g.numCells; c++) {
         if (p.clues[c] < 0) continue;
         let k = 0;
-        for (let i = 0; i < 4; i++) k += p.solution[g.cellEdges[c * 4 + i]];
+        for (const e of g.cellEdges(c)) k += p.solution[e];
         expect(k).toBe(p.clues[c]);
       }
     });

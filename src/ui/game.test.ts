@@ -55,7 +55,7 @@ describe('Game', () => {
     it('hides the edges of a 0 clue', () => {
       const game = new Game(p3);
       const out = game.impossibleEdges();
-      for (let i = 0; i < 4; i++) expect(out[game.grid.cellEdges[4 * 4 + i]]).toBe(1);
+      for (const e of game.grid.cellEdges(4)) expect(out[e]).toBe(1);
       expect(out[game.grid.hEdge(0, 2)]).toBe(0);
     });
 

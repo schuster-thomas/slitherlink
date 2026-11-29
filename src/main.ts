@@ -4,8 +4,10 @@ import {
   MAX_SIZE,
   MIN_SIZE,
   type Difficulty,
+  SIDES,
   type Puzzle,
   type PuzzleParams,
+  type Sides,
 } from './core/generator';
 import { newSeed } from './core/rng';
 import { Board } from './ui/board';
@@ -53,42 +55,71 @@ function clamp(n: number): number {
   return Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(n) || 10));
 }
 
-function paramsFromUrl(): PuzzleParams | null {
+type Settings = Pick<PuzzleParams, 'w' | 'h' | 'difficulty'> & { sides: Sides };
+
+function toSides(x: unknown): Sides {
+  const n = Number(x);
+  return SIDES.includes(n as Sides) ? (n as Sides) : 4;
+}
+
+function paramsFromUrl(): (PuzzleParams & { sides: Sides }) | null {
   const q = new URLSearchParams(location.search);
   const seed = q.get('s');
   const d = q.get('d') as Difficulty;
   if (!seed || !DIFFICULTIES.includes(d)) return null;
-  return { w: clamp(Number(q.get('w'))), h: clamp(Number(q.get('h'))), difficulty: d, seed };
+  return {
+    w: clamp(Number(q.get('w'))),
+    h: clamp(Number(q.get('h'))),
+    difficulty: d,
+    seed,
+    sides: toSides(q.get('g') ?? 4),
+  };
 }
 
 function writeUrl(p: PuzzleParams): void {
   const q = new URLSearchParams({ w: String(p.w), h: String(p.h), d: p.difficulty, s: p.seed });
+  // Squares are the default; their links stay as before.
+  if (p.sides && p.sides !== 4) q.set('g', String(p.sides));
   history.replaceState(null, '', `${location.pathname}?${q}`);
 }
 
 function readForm(): PuzzleParams {
-  const d = (new FormData(form).get('d') as Difficulty) ?? 'medium';
-  return { w: clamp(Number(inputW.value)), h: clamp(Number(inputH.value)), difficulty: d, seed: newSeed() };
+  const data = new FormData(form);
+  const d = (data.get('d') as Difficulty) ?? 'medium';
+  return {
+    w: clamp(Number(inputW.value)),
+    h: clamp(Number(inputH.value)),
+    difficulty: d,
+    seed: newSeed(),
+    sides: toSides(data.get('g')),
+  };
 }
 
-function fillForm(p: Pick<PuzzleParams, 'w' | 'h' | 'difficulty'>): void {
+function fillForm(p: Pick<PuzzleParams, 'w' | 'h' | 'difficulty' | 'sides'>): void {
   inputW.value = String(p.w);
   inputH.value = String(p.h);
   const radio = form.querySelector<HTMLInputElement>(`input[name="d"][value="${p.difficulty}"]`);
   if (radio) radio.checked = true;
+  const shape = form.querySelector<HTMLInputElement>(`input[name="g"][value="${p.sides ?? 4}"]`);
+  if (shape) shape.checked = true;
 }
 
-function loadSettings(): Pick<PuzzleParams, 'w' | 'h' | 'difficulty'> {
+function loadSettings(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '');
-    if (DIFFICULTIES.includes(s.difficulty)) return { w: clamp(s.w), h: clamp(s.h), difficulty: s.difficulty };
+    if (DIFFICULTIES.includes(s.difficulty)) {
+      return { w: clamp(s.w), h: clamp(s.h), difficulty: s.difficulty, sides: toSides(s.sides) };
+    }
   } catch {
     /* use defaults */
   }
-  return { w: 10, h: 10, difficulty: 'medium' };
+  return { w: 10, h: 10, difficulty: 'medium', sides: 4 };
 }
 
-const saveKey = (p: PuzzleParams) => `${SAVE_PREFIX}${p.w}x${p.h}:${p.difficulty}:${p.seed}`;
+const saveKey = (p: PuzzleParams) =>
+  `${SAVE_PREFIX}${p.sides && p.sides !== 4 ? `${p.sides}:` : ''}${p.w}x${p.h}:${p.difficulty}:${p.seed}`;
+
+const SHAPE_NAME: Record<Sides, string> = { 3: 'triangles', 4: 'squares', 5: 'pentagons' };
 
 // ------------------------------------------------------------ timer
 
@@ -169,7 +200,7 @@ function startGame(puzzle: Puzzle): void {
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(persist, 300);
   });
-  idEl.textContent = `${puzzle.w}×${puzzle.h} ${puzzle.difficulty} · #${puzzle.seed}`;
+  idEl.textContent = `${puzzle.w}×${puzzle.h} ${SHAPE_NAME[puzzle.sides ?? 4]} ${puzzle.difficulty} · #${puzzle.seed}`;
   updateUi();
   startTimer();
 }
@@ -181,7 +212,7 @@ function requestPuzzle(params: PuzzleParams): void {
   writeUrl(params);
   localStorage.setItem(
     SETTINGS_KEY,
-    JSON.stringify({ w: params.w, h: params.h, difficulty: params.difficulty }),
+    JSON.stringify({ w: params.w, h: params.h, difficulty: params.difficulty, sides: params.sides ?? 4 }),
   );
   loadingEl.hidden = false;
   progressEl.value = 0;

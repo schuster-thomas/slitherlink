@@ -1,4 +1,4 @@
-import { Grid } from './grid';
+import { Grid, SIDES, type Sides } from './grid';
 import { createRng, randomInt, shuffle, type Rng } from './rng';
 import { LINE, Solver, type LogicLevel } from './solver';
 
@@ -13,7 +13,11 @@ export interface PuzzleParams {
   h: number;
   difficulty: Difficulty;
   seed: string;
+  /** Sides per cell: 3 (triangles), 4 (squares, default) or 5 (pentagons). */
+  sides?: Sides;
 }
+
+export { SIDES, type Sides };
 
 export interface Puzzle extends PuzzleParams {
   /** Clue per cell, -1 = no clue. */
@@ -37,8 +41,11 @@ export function generatePuzzle(params: PuzzleParams, onProgress?: ProgressFn): P
   const w = clampSize(params.w);
   const h = clampSize(params.h);
   const { difficulty, seed } = params;
-  const rng = createRng(`${w}x${h}:${difficulty}:${seed}`);
-  const grid = new Grid(w, h);
+  const sides: Sides = SIDES.includes(params.sides as Sides) ? params.sides! : 4;
+  // Square puzzles keep their original seed string so old links stay the same.
+  const prefix = sides === 4 ? '' : `${sides}:`;
+  const rng = createRng(`${prefix}${w}x${h}:${difficulty}:${seed}`);
+  const grid = new Grid(w, h, sides);
 
   let fallback: Puzzle | null = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -48,7 +55,7 @@ export function generatePuzzle(params: PuzzleParams, onProgress?: ProgressFn): P
     const clues = reduceClues(grid, full, difficulty, rng, (f) =>
       onProgress?.((attempt + f) / MAX_ATTEMPTS),
     );
-    const puzzle: Puzzle = { w, h, difficulty, seed, clues, solution };
+    const puzzle: Puzzle = { w, h, difficulty, seed, sides, clues, solution };
     if (isHardEnough(grid, clues, difficulty)) {
       onProgress?.(1);
       return puzzle;
@@ -68,28 +75,21 @@ function clampSize(n: number): number {
 /**
  * Grow a random region of "inside" cells. Its border is a single closed loop
  * as long as the region is connected, has no holes, and never touches itself
- * only diagonally.
+ * only at a corner.
  */
 export function generateLoop(grid: Grid, rng: Rng): Uint8Array {
   const { w, h, numCells: n } = grid;
   const inside = new Uint8Array(n);
   const target = Math.max(2, Math.floor(n * (0.45 + rng() * 0.15)));
 
+  // Start near the middle: pick a spot in the central half of the board.
   const r0 = Math.floor(h / 4) + randomInt(rng, Math.max(1, Math.ceil(h / 2)));
   const c0 = Math.floor(w / 4) + randomInt(rng, Math.max(1, Math.ceil(w / 2)));
-  inside[r0 * w + c0] = 1;
+  inside[nearestCell(grid, ((c0 + 0.5) / w) * grid.width, ((r0 + 0.5) / h) * grid.height)] = 1;
   let count = 1;
 
-  const neighbours = (cell: number): number[] => {
-    const r = Math.floor(cell / w);
-    const c = cell % w;
-    const out: number[] = [];
-    if (r > 0) out.push(cell - w);
-    if (c < w - 1) out.push(cell + 1);
-    if (r < h - 1) out.push(cell + w);
-    if (c > 0) out.push(cell - 1);
-    return out;
-  };
+  const neighbours: number[][] = [];
+  for (let cell = 0; cell < n; cell++) neighbours.push(grid.neighbours(cell));
 
   while (count < target) {
     const candidates: number[] = [];
@@ -97,7 +97,7 @@ export function generateLoop(grid: Grid, rng: Rng): Uint8Array {
     for (let cell = 0; cell < n; cell++) {
       if (inside[cell]) continue;
       let k = 0;
-      for (const nb of neighbours(cell)) k += inside[nb];
+      for (const nb of neighbours[cell]) k += inside[nb];
       if (k === 0) continue;
       candidates.push(cell);
       // Prefer cells touching the region on one side only: snaky loops.
@@ -109,7 +109,7 @@ export function generateLoop(grid: Grid, rng: Rng): Uint8Array {
       const cell = candidates[i];
       candidates.splice(i, 1);
       weights.splice(i, 1);
-      if (canAdd(grid, inside, cell)) {
+      if (canAdd(grid, inside, cell, neighbours)) {
         inside[cell] = 1;
         count++;
         added = true;
@@ -119,6 +119,19 @@ export function generateLoop(grid: Grid, rng: Rng): Uint8Array {
     if (!added) break;
   }
   return inside;
+}
+
+function nearestCell(grid: Grid, x: number, y: number): number {
+  let best = 0;
+  let bestD = Infinity;
+  for (let c = 0; c < grid.numCells; c++) {
+    const d = (grid.cx[c] - x) ** 2 + (grid.cy[c] - y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
 }
 
 function weightedPick(rng: Rng, weights: number[]): number {
@@ -132,29 +145,39 @@ function weightedPick(rng: Rng, weights: number[]): number {
   return weights.length - 1;
 }
 
-function isIn(grid: Grid, inside: Uint8Array, r: number, c: number): number {
-  if (r < 0 || c < 0 || r >= grid.h || c >= grid.w) return 0;
-  return inside[r * grid.w + c];
+/** Faces around each vertex, cached per grid (see Grid.facesAround). */
+const facesCache = new WeakMap<Grid, number[][]>();
+
+function facesAround(grid: Grid): number[][] {
+  let faces = facesCache.get(grid);
+  if (!faces) {
+    faces = [];
+    for (let v = 0; v < grid.numVertices; v++) faces.push(grid.facesAround(v));
+    facesCache.set(grid, faces);
+  }
+  return faces;
 }
 
-function canAdd(grid: Grid, inside: Uint8Array, cell: number): boolean {
-  const { w, h } = grid;
-  const r = Math.floor(cell / w);
-  const c = cell % w;
+function canAdd(grid: Grid, inside: Uint8Array, cell: number, neighbours: number[][]): boolean {
+  const faces = facesAround(grid);
   inside[cell] = 1;
   try {
-    // No diagonal-only contact (checkerboard 2x2) at any corner of the cell.
-    for (const [vr, vc] of [
-      [r, c],
-      [r, c + 1],
-      [r + 1, c],
-      [r + 1, c + 1],
-    ]) {
-      const a = isIn(grid, inside, vr - 1, vc - 1);
-      const b = isIn(grid, inside, vr - 1, vc);
-      const d = isIn(grid, inside, vr, vc - 1);
-      const e = isIn(grid, inside, vr, vc);
-      if (a === e && b === d && a !== b) return false;
+    // At every corner of the cell the region must form one run of cells
+    // (otherwise it touches itself only at that corner).
+    const corners = new Set<number>();
+    for (const e of grid.cellEdges(cell)) {
+      corners.add(grid.edgeVerts[e * 2]);
+      corners.add(grid.edgeVerts[e * 2 + 1]);
+    }
+    for (const v of corners) {
+      const around = faces[v];
+      let runs = 0;
+      for (let i = 0; i < around.length; i++) {
+        const cur = around[i] >= 0 ? inside[around[i]] : 0;
+        const prev = around[(i + around.length - 1) % around.length];
+        if (cur && !(prev >= 0 ? inside[prev] : 0)) runs++;
+      }
+      if (runs > 1) return false;
     }
     // Outside cells must all connect to the grid border (no holes).
     const seen = new Uint8Array(grid.numCells);
@@ -163,9 +186,7 @@ function canAdd(grid: Grid, inside: Uint8Array, cell: number): boolean {
     for (let i = 0; i < grid.numCells; i++) {
       if (inside[i]) continue;
       outside++;
-      const ir = Math.floor(i / w);
-      const ic = i % w;
-      if (ir === 0 || ic === 0 || ir === h - 1 || ic === w - 1) {
+      if (grid.isBorderCell(i)) {
         seen[i] = 1;
         stack.push(i);
       }
@@ -173,16 +194,8 @@ function canAdd(grid: Grid, inside: Uint8Array, cell: number): boolean {
     let reached = stack.length;
     while (stack.length > 0) {
       const cur = stack.pop()!;
-      const cr = Math.floor(cur / w);
-      const cc = cur % w;
-      const nbs = [
-        cr > 0 ? cur - w : -1,
-        cc < w - 1 ? cur + 1 : -1,
-        cr < h - 1 ? cur + w : -1,
-        cc > 0 ? cur - 1 : -1,
-      ];
-      for (const nb of nbs) {
-        if (nb >= 0 && !inside[nb] && !seen[nb]) {
+      for (const nb of neighbours[cur]) {
+        if (!inside[nb] && !seen[nb]) {
           seen[nb] = 1;
           reached++;
           stack.push(nb);
@@ -212,7 +225,7 @@ export function cluesFromRegion(grid: Grid, inside: Uint8Array): number[] {
   const clues = new Array<number>(grid.numCells);
   for (let c = 0; c < grid.numCells; c++) {
     let k = 0;
-    for (let i = 0; i < 4; i++) k += sol[grid.cellEdges[c * 4 + i]];
+    for (const e of grid.cellEdges(c)) k += sol[e];
     clues[c] = k;
   }
   return clues;

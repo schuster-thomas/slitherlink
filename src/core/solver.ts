@@ -187,11 +187,11 @@ export class Solver {
   }
 
   degree(v: number): number {
-    const ve = this.grid.vertEdges;
+    const g = this.grid;
+    const ve = g.vertEdgeList;
     let d = 0;
-    for (let i = v * 4; i < v * 4 + 4; i++) {
-      const e = ve[i];
-      if (e >= 0 && this.edges[e] === LINE) d++;
+    for (let i = g.vertStart[v]; i < g.vertStart[v + 1]; i++) {
+      if (this.edges[ve[i]] === LINE) d++;
     }
     return d;
   }
@@ -223,10 +223,13 @@ export class Solver {
   private applyCell(cell: number): boolean {
     const k = this.clues[cell];
     if (k < 0) return true;
-    const ce = this.grid.cellEdges;
+    const g = this.grid;
+    const ce = g.cellEdgeList;
+    const from = g.cellStart[cell];
+    const to = g.cellStart[cell + 1];
     let lines = 0;
     let unknown = 0;
-    for (let i = cell * 4; i < cell * 4 + 4; i++) {
+    for (let i = from; i < to; i++) {
       const s = this.edges[ce[i]];
       if (s === LINE) lines++;
       else if (s === UNKNOWN) unknown++;
@@ -235,7 +238,7 @@ export class Solver {
     if (unknown === 0) return true;
     const fill = lines === k ? CROSS : lines + unknown === k ? LINE : UNKNOWN;
     if (fill === UNKNOWN) return true;
-    for (let i = cell * 4; i < cell * 4 + 4; i++) {
+    for (let i = from; i < to; i++) {
       const e = ce[i];
       if (this.edges[e] === UNKNOWN && !this.setEdge(e, fill)) return false;
     }
@@ -244,13 +247,14 @@ export class Solver {
 
   private applyVertex(v: number): boolean {
     const g = this.grid;
-    const ve = g.vertEdges;
+    const ve = g.vertEdgeList;
+    const from = g.vertStart[v];
+    const to = g.vertStart[v + 1];
     let lines = 0;
     let unknown = 0;
     let lastUnknown = -1;
-    for (let i = v * 4; i < v * 4 + 4; i++) {
+    for (let i = from; i < to; i++) {
       const e = ve[i];
-      if (e < 0) continue;
       const s = this.edges[e];
       if (s === LINE) lines++;
       else if (s === UNKNOWN) {
@@ -261,9 +265,9 @@ export class Solver {
     if (lines > 2) return false;
     if (unknown === 0) return lines !== 1;
     if (lines === 2 || (lines === 0 && unknown === 1)) {
-      for (let i = v * 4; i < v * 4 + 4; i++) {
+      for (let i = from; i < to; i++) {
         const e = ve[i];
-        if (e >= 0 && this.edges[e] === UNKNOWN && !this.setEdge(e, CROSS)) return false;
+        if (this.edges[e] === UNKNOWN && !this.setEdge(e, CROSS)) return false;
       }
       return true;
     }
@@ -272,9 +276,9 @@ export class Solver {
       // Avoid closing a loop that would leave other lines outside it.
       const other = this.end[v];
       if (this.totalLines > this.len[v]) {
-        for (let i = v * 4; i < v * 4 + 4; i++) {
+        for (let i = from; i < to; i++) {
           const e = ve[i];
-          if (e >= 0 && this.edges[e] === UNKNOWN && g.otherVertex(e, v) === other) {
+          if (this.edges[e] === UNKNOWN && g.otherVertex(e, v) === other) {
             if (!this.setEdge(e, CROSS)) return false;
           }
         }
@@ -334,21 +338,22 @@ export class Solver {
   /** Prefer extending an open path; otherwise an edge of the most constrained clue. */
   private pickBranchEdge(): number {
     const g = this.grid;
-    const ve = g.vertEdges;
+    const ve = g.vertEdgeList;
     for (let v = 0; v < g.numVertices; v++) {
       if (this.degree(v) !== 1) continue;
-      for (let i = v * 4; i < v * 4 + 4; i++) {
+      for (let i = g.vertStart[v]; i < g.vertStart[v + 1]; i++) {
         const e = ve[i];
-        if (e >= 0 && this.edges[e] === UNKNOWN) return e;
+        if (this.edges[e] === UNKNOWN) return e;
       }
     }
     let best = -1;
     let bestScore = -1;
-    const ce = g.cellEdges;
+    const ce = g.cellEdgeList;
+    const top = g.maxCellEdges - 1;
     for (let c = 0; c < g.numCells; c++) {
       const k = this.clues[c];
       if (k <= 0) continue;
-      for (let i = c * 4; i < c * 4 + 4; i++) {
+      for (let i = g.cellStart[c]; i < g.cellStart[c + 1]; i++) {
         const e = ce[i];
         if (this.edges[e] === UNKNOWN && k > bestScore) {
           best = e;
@@ -356,7 +361,7 @@ export class Solver {
           break;
         }
       }
-      if (bestScore === 3) break;
+      if (bestScore >= top) break;
     }
     if (best >= 0) return best;
     for (let e = 0; e < g.numEdges; e++) if (this.edges[e] === UNKNOWN) return e;
