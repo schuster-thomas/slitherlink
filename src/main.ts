@@ -1,0 +1,260 @@
+import './ui/style.css';
+import {
+  DIFFICULTIES,
+  MAX_SIZE,
+  MIN_SIZE,
+  type Difficulty,
+  type Puzzle,
+  type PuzzleParams,
+} from './core/generator';
+import { newSeed } from './core/rng';
+import { Board } from './ui/board';
+import { Game } from './ui/game';
+import type { WorkerResponse } from './worker';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const form = $<HTMLFormElement>('settings');
+const inputW = $<HTMLInputElement>('w');
+const inputH = $<HTMLInputElement>('h');
+const boardEl = $<HTMLDivElement>('board');
+const loadingEl = $<HTMLDivElement>('loading');
+const progressEl = $<HTMLProgressElement>('progress');
+const statusEl = $<HTMLParagraphElement>('status');
+const timerEl = $<HTMLSpanElement>('timer');
+const idEl = $<HTMLSpanElement>('puzzle-id');
+const btn = {
+  undo: $<HTMLButtonElement>('undo'),
+  redo: $<HTMLButtonElement>('redo'),
+  check: $<HTMLButtonElement>('check'),
+  clear: $<HTMLButtonElement>('clear'),
+  reveal: $<HTMLButtonElement>('reveal'),
+  share: $<HTMLButtonElement>('share'),
+};
+
+const SETTINGS_KEY = 'slitherlink:settings';
+const SAVE_PREFIX = 'slitherlink:save:';
+
+let game: Game | null = null;
+let board: Board | null = null;
+let worker: Worker | null = null;
+let elapsed = 0;
+let timerStart = 0;
+let timerHandle = 0;
+
+// ------------------------------------------------------------ params & URL
+
+function clamp(n: number): number {
+  return Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(n) || 10));
+}
+
+function paramsFromUrl(): PuzzleParams | null {
+  const q = new URLSearchParams(location.search);
+  const seed = q.get('s');
+  const d = q.get('d') as Difficulty;
+  if (!seed || !DIFFICULTIES.includes(d)) return null;
+  return { w: clamp(Number(q.get('w'))), h: clamp(Number(q.get('h'))), difficulty: d, seed };
+}
+
+function writeUrl(p: PuzzleParams): void {
+  const q = new URLSearchParams({ w: String(p.w), h: String(p.h), d: p.difficulty, s: p.seed });
+  history.replaceState(null, '', `${location.pathname}?${q}`);
+}
+
+function readForm(): PuzzleParams {
+  const d = (new FormData(form).get('d') as Difficulty) ?? 'medium';
+  return { w: clamp(Number(inputW.value)), h: clamp(Number(inputH.value)), difficulty: d, seed: newSeed() };
+}
+
+function fillForm(p: Pick<PuzzleParams, 'w' | 'h' | 'difficulty'>): void {
+  inputW.value = String(p.w);
+  inputH.value = String(p.h);
+  const radio = form.querySelector<HTMLInputElement>(`input[name="d"][value="${p.difficulty}"]`);
+  if (radio) radio.checked = true;
+}
+
+function loadSettings(): Pick<PuzzleParams, 'w' | 'h' | 'difficulty'> {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '');
+    if (DIFFICULTIES.includes(s.difficulty)) return { w: clamp(s.w), h: clamp(s.h), difficulty: s.difficulty };
+  } catch {
+    /* use defaults */
+  }
+  return { w: 10, h: 10, difficulty: 'medium' };
+}
+
+const saveKey = (p: PuzzleParams) => `${SAVE_PREFIX}${p.w}x${p.h}:${p.difficulty}:${p.seed}`;
+
+// ------------------------------------------------------------ timer
+
+function formatTime(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m % 60)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+function currentElapsed(): number {
+  return elapsed + (timerStart ? performance.now() - timerStart : 0);
+}
+
+function startTimer(): void {
+  if (timerStart || !game || game.solved) return;
+  timerStart = performance.now();
+  timerHandle = window.setInterval(() => (timerEl.textContent = formatTime(currentElapsed())), 500);
+}
+
+function stopTimer(): void {
+  elapsed = currentElapsed();
+  timerStart = 0;
+  clearInterval(timerHandle);
+  timerEl.textContent = formatTime(elapsed);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopTimer();
+    persist();
+  } else startTimer();
+});
+
+// ------------------------------------------------------------ game
+
+function persist(): void {
+  if (!game) return;
+  localStorage.setItem(
+    saveKey(game.puzzle),
+    JSON.stringify({ edges: game.serialize(), elapsed: currentElapsed(), revealed: game.revealed }),
+  );
+}
+
+function updateUi(): void {
+  if (!game) return;
+  btn.undo.disabled = !game.canUndo();
+  btn.redo.disabled = !game.canRedo();
+  if (game.solved && !game.revealed) {
+    stopTimer();
+    statusEl.textContent = `Solved in ${formatTime(elapsed)}!`;
+    statusEl.className = 'status success';
+  } else if (game.revealed) {
+    statusEl.textContent = 'Solution revealed.';
+    statusEl.className = 'status';
+  }
+}
+
+function startGame(puzzle: Puzzle): void {
+  let saved: { edges?: string; elapsed?: number; revealed?: boolean } = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(saveKey(puzzle)) ?? '{}');
+  } catch {
+    /* ignore corrupt saves */
+  }
+  stopTimer();
+  elapsed = saved.elapsed ?? 0;
+  timerEl.textContent = formatTime(elapsed);
+  statusEl.textContent = '';
+  statusEl.className = 'status';
+
+  game = new Game(puzzle, saved.edges);
+  game.revealed = saved.revealed ?? false;
+  board = new Board(boardEl, game);
+  let saveTimer = 0;
+  game.onChange(() => {
+    updateUi();
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(persist, 300);
+  });
+  idEl.textContent = `${puzzle.w}×${puzzle.h} ${puzzle.difficulty} · #${puzzle.seed}`;
+  updateUi();
+  startTimer();
+}
+
+function requestPuzzle(params: PuzzleParams): void {
+  persist();
+  worker?.terminate();
+  fillForm(params);
+  writeUrl(params);
+  localStorage.setItem(
+    SETTINGS_KEY,
+    JSON.stringify({ w: params.w, h: params.h, difficulty: params.difficulty }),
+  );
+  loadingEl.hidden = false;
+  progressEl.value = 0;
+  boardEl.classList.add('busy');
+
+  const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  worker = w;
+  w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+    const msg = ev.data;
+    if (msg.type === 'progress') {
+      progressEl.value = msg.value;
+      return;
+    }
+    w.terminate();
+    if (worker !== w) return;
+    worker = null;
+    loadingEl.hidden = true;
+    boardEl.classList.remove('busy');
+    startGame(msg.puzzle);
+  };
+  w.onerror = () => {
+    loadingEl.hidden = true;
+    statusEl.textContent = 'Could not generate a puzzle. Please try again.';
+  };
+  w.postMessage(params);
+}
+
+// ------------------------------------------------------------ controls
+
+form.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  requestPuzzle(readForm());
+});
+
+btn.undo.onclick = () => game?.undo();
+btn.redo.onclick = () => game?.redo();
+btn.clear.onclick = () => {
+  if (game && confirm('Clear the whole board?')) game.clear();
+};
+btn.reveal.onclick = () => {
+  if (game && confirm('Show the solution? This ends the current game.')) {
+    stopTimer();
+    game.reveal();
+  }
+};
+btn.check.onclick = () => {
+  if (!game || !board) return;
+  const wrong = game.mistakes();
+  board.flash(wrong);
+  statusEl.className = wrong.length ? 'status error' : 'status';
+  statusEl.textContent = wrong.length
+    ? `${wrong.length} mistake${wrong.length > 1 ? 's' : ''} highlighted.`
+    : 'No mistakes so far.';
+};
+btn.share.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    statusEl.className = 'status';
+    statusEl.textContent = 'Link copied to clipboard.';
+  } catch {
+    prompt('Copy this link:', location.href);
+  }
+};
+
+document.addEventListener('keydown', (ev) => {
+  if (!(ev.ctrlKey || ev.metaKey) || !game) return;
+  const key = ev.key.toLowerCase();
+  if (key === 'z' && !ev.shiftKey) game.undo();
+  else if (key === 'y' || (key === 'z' && ev.shiftKey)) game.redo();
+  else return;
+  ev.preventDefault();
+});
+
+window.addEventListener('pagehide', persist);
+
+// ------------------------------------------------------------ start
+
+const fromUrl = paramsFromUrl();
+fillForm(fromUrl ?? loadSettings());
+requestPuzzle(fromUrl ?? { ...loadSettings(), seed: newSeed() });

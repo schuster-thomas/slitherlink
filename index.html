@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Slitherlink puzzles generated on the fly, in any size and difficulty." />
+    <title>Slitherlink</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111827'/><path d='M8 8h10v6h6v10H8z' fill='none' stroke='%23f59e0b' stroke-width='3' stroke-linejoin='round'/></svg>"
+    />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Slitherlink</h1>
+      <span id="timer" class="timer" aria-label="Elapsed time">0:00</span>
+    </header>
+
+    <main>
+      <form id="settings" class="settings">
+        <div class="size">
+          <label>Width <input id="w" type="number" min="3" max="20" required /></label>
+          <span aria-hidden="true">×</span>
+          <label>Height <input id="h" type="number" min="3" max="20" required /></label>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Difficulty">
+          <label><input type="radio" name="d" value="easy" /><span>Easy</span></label>
+          <label><input type="radio" name="d" value="medium" /><span>Medium</span></label>
+          <label><input type="radio" name="d" value="hard" /><span>Hard</span></label>
+        </div>
+        <button type="submit" class="primary">New puzzle</button>
+      </form>
+
+      <div class="board-wrap">
+        <div id="board"></div>
+        <div id="loading" class="loading" hidden>
+          <span>Generating puzzle…</span>
+          <progress id="progress" max="1" value="0"></progress>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+        <button id="check" title="Highlight mistakes">Check</button>
+        <button id="clear" title="Clear the board">Clear</button>
+        <button id="reveal" title="Show the solution">Solution</button>
+        <button id="share" title="Copy a link to this puzzle">Share</button>
+      </div>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <details class="help">
+        <summary>How to play</summary>
+        <p>
+          Draw a single closed loop along the dotted grid lines. The loop must not cross or touch
+          itself. A number tells how many of the four sides of its cell are part of the loop.
+        </p>
+        <ul>
+          <li><b>Click / tap</b> an edge: line → ✕ → empty.</li>
+          <li><b>Right-click</b> (or Shift+click): toggle ✕.</li>
+          <li><b>Drag</b> to paint several edges at once.</li>
+          <li><b>Ctrl+Z / Ctrl+Y</b>: undo / redo.</li>
+        </ul>
+      </details>
+    </main>
+
+    <footer>
+      <span id="puzzle-id"></span>
+      · <a href="https://github.com/schuster-thomas/slitherlink">Source</a>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
