@@ -15,6 +15,7 @@ import type { WorkerResponse } from './worker';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const form = $<HTMLFormElement>('settings');
+const newDialog = $<HTMLDialogElement>('new-dialog');
 const inputW = $<HTMLInputElement>('w');
 const inputH = $<HTMLInputElement>('h');
 const boardEl = $<HTMLDivElement>('board');
@@ -29,7 +30,8 @@ const btn = {
   redo: $<HTMLButtonElement>('redo'),
   check: $<HTMLButtonElement>('check'),
   clear: $<HTMLButtonElement>('clear'),
-  reveal: $<HTMLButtonElement>('reveal'),
+  newGame: $<HTMLButtonElement>('new'),
+  cancelNew: $<HTMLButtonElement>('new-cancel'),
   share: $<HTMLButtonElement>('share'),
 };
 
@@ -127,7 +129,7 @@ function persist(): void {
   if (!game) return;
   localStorage.setItem(
     saveKey(game.puzzle),
-    JSON.stringify({ edges: game.serialize(), elapsed: currentElapsed(), revealed: game.revealed }),
+    JSON.stringify({ edges: game.serialize(), elapsed: currentElapsed() }),
   );
 }
 
@@ -135,18 +137,15 @@ function updateUi(): void {
   if (!game) return;
   btn.undo.disabled = !game.canUndo();
   btn.redo.disabled = !game.canRedo();
-  if (game.solved && !game.revealed) {
+  if (game.solved) {
     stopTimer();
     statusEl.textContent = `Solved in ${formatTime(elapsed)}!`;
     statusEl.className = 'status success';
-  } else if (game.revealed) {
-    statusEl.textContent = 'Solution revealed.';
-    statusEl.className = 'status';
   }
 }
 
 function startGame(puzzle: Puzzle): void {
-  let saved: { edges?: string; elapsed?: number; revealed?: boolean } = {};
+  let saved: { edges?: string; elapsed?: number } = {};
   try {
     saved = JSON.parse(localStorage.getItem(saveKey(puzzle)) ?? '{}');
   } catch {
@@ -159,7 +158,6 @@ function startGame(puzzle: Puzzle): void {
   statusEl.className = 'status';
 
   game = new Game(puzzle, saved.edges);
-  game.revealed = saved.revealed ?? false;
   board = new Board(boardEl, game, hideImpossibleEl.checked);
   let saveTimer = 0;
   game.onChange(() => {
@@ -209,8 +207,19 @@ function requestPuzzle(params: PuzzleParams): void {
 
 // ------------------------------------------------------------ controls
 
+btn.newGame.onclick = () => {
+  if (game) fillForm(game.puzzle);
+  newDialog.showModal();
+};
+btn.cancelNew.onclick = () => newDialog.close();
+// Close when tapping the backdrop.
+newDialog.addEventListener('click', (ev) => {
+  if (ev.target === newDialog) newDialog.close();
+});
+
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
+  newDialog.close();
   requestPuzzle(readForm());
 });
 
@@ -218,12 +227,6 @@ btn.undo.onclick = () => game?.undo();
 btn.redo.onclick = () => game?.redo();
 btn.clear.onclick = () => {
   if (game && confirm('Clear the whole board?')) game.clear();
-};
-btn.reveal.onclick = () => {
-  if (game && confirm('Show the solution? This ends the current game.')) {
-    stopTimer();
-    game.reveal();
-  }
 };
 btn.check.onclick = () => {
   if (!game || !board) return;

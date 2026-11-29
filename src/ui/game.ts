@@ -17,7 +17,6 @@ export class Game {
   readonly grid: Grid;
   readonly edges: Uint8Array;
   solved = false;
-  revealed = false;
   private undoStack: Change[][] = [];
   private redoStack: Change[][] = [];
   private stroke: Change[] | null = null;
@@ -53,7 +52,7 @@ export class Game {
   }
 
   strokeSet(e: number, to: number): void {
-    if (this.solved && !this.revealed) return;
+    if (this.solved) return;
     const from = this.edges[e];
     if (from === to) return;
     this.edges[e] = to;
@@ -110,11 +109,6 @@ export class Game {
 
   clear(): void {
     this.setAll(() => UNKNOWN);
-  }
-
-  reveal(): void {
-    this.revealed = true;
-    this.setAll((e) => (this.puzzle.solution[e] ? LINE : CROSS));
   }
 
   /** Edges that contradict the solution. */
